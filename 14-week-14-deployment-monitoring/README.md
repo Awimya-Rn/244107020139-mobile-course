@@ -64,13 +64,23 @@ flutter build appbundle --release
 
 ## Pertanyaan Refleksi
 
-> *(Silakan isi jawaban refleksi pribadi Anda pada ketiga pertanyaan berikut)*
-
 ### 1. Bukti apa yang diperlukan sebelum memperluas distribusi beta?
-[Tulis jawaban Anda di sini]
+Sebelum distribusi beta diperluas ke lebih banyak pengguna atau naik ke tahap produksi, diperlukan bukti objektif dari hasil verifikasi lokal maupun pemantauan perangkat nyata:
+- **Kualitas build dan pengujian lokal**: kode lulus `dart format`, `flutter analyze --fatal-infos`, `flutter test --coverage` (saat ini 48/48 test lulus dengan coverage `65,18%`), serta build rilis (`app-release.aab`) yang ditandatangani dengan keystore rilis di luar repository (bukan `debug` signing).
+- **Verifikasi telemetry end-to-end**: setelah terhubung ke Firebase (`flutterfire configure`), event non-sensitif seperti `beta_feedback_sent` (`screen_name: 'home'`, `app_version`) harus benar-benar muncul di DebugView/Analytics, laporan error *non-fatal* maupun simulasi *fatal* di build uji harus terbaca di Crashlytics dengan stack trace yang jelas (ter-deobfuscate bila diperlukan), dan sudah diaudit agar bebas data pribadi.
+- **Metrik stabilitas dan umpan balik tester internal**: *crash-free users* dan *crash-free sessions* berada di atas ambang aman (≥ `99,0%`), tidak ada crash fatal atau bug pemblokir pada alur utama (buka daftar catatan, simpan lokal, navigasi detail), serta catatan temuan tester awal sudah ditinjau di tabel triage.
 
 ### 2. Bagaimana memutuskan menahan atau melanjutkan rilis?
-[Tulis jawaban Anda di sini]
+Keputusan menahan (*hold*), melakukan *rollback*, atau melanjutkan rilis diambil berbasis metrik dan dampak ke pengguna, bukan perkiraan semata:
+- **Lanjutkan distribusi** jika *crash-free users* dan *crash-free sessions* ≥ `99,0%`, tidak ada issue fatal baru pada alur inti, audit log/telemetry bersih dari kebocoran data sensitif, serta seluruh laporan tester internal bersifat minor atau sudah terverifikasi selesai.
+- **Tahan perluasan (*hold*)** jika *crash-free users* atau *crash-free sessions* turun di bawah `99,0%`, ditemukan bug/crash fatal pada alur utama, terjadi UI membeku, atau terdeteksi kebocoran kredensial/PII di log Analytics, Crashlytics, maupun request jaringan.
+- **Lakukan *rollback* / hentikan rollout** jika crash fatal berdampak pada lebih dari `5%` pengguna uji, terjadi *crash on launch* di OS target (`minSdk >= 23`), atau muncul risiko kehilangan data lokal (SQLite / secure storage). Rilis dihentikan segera di Play Console/App Distribution lalu diikuti perbaikan dengan `versionCode` lebih tinggi.
 
 ### 3. Data apa yang tidak perlu dikirim ke layanan monitoring?
-[Tulis jawaban Anda di sini]
+Data pribadi, kredensial, dan isi sensitif pengguna tidak boleh dikirim ke layanan monitoring/analytics karena tidak diperlukan untuk mendiagnosis bug dan berisiko melanggar privasi:
+- **Kredensial dan rahasia**: API key (misalnya Gemini API key), token autentikasi/bearer, password, dan secret aplikasi.
+- **Identitas pribadi pengguna (PII)**: alamat email, NIK, NIM/user ID, dan nomor telepon.
+- **Konten pribadi pengguna**: isi catatan (`note_title`, `note_body`, `body`), isi form, maupun pesan/pertanyaan chat AI (`message`, `query`, `content`).
+- **Informasi jaringan sensitif**: URL privat/internal atau header otorisasi.
+
+Pada proyek ini hal tersebut dijaga melalui `TelemetrySanitizer` yang membuang key terlarang dan menyamarkan pola email/NIK/telepon menjadi `[REDACTED_EMAIL]`, `[REDACTED_NIK]`, atau `[REDACTED_PHONE]`, sehingga yang dikirim cukup konteks teknis anonim seperti `screen_name`, `app_version`, jenis exception, dan stack trace.

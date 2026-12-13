@@ -89,16 +89,27 @@ $ flutter test --no-pub
 
 ## Pertanyaan Refleksi
 
-> *(Silakan isi jawaban refleksi pribadi Anda pada keempat pertanyaan di bawah ini)*
-
 ### 1. Optimasi mana yang dampaknya terbesar dan mengapa?
-[Tulis jawaban Anda di sini]
+Berdasarkan hasil profiling DevTools dan pengujian memori, ada dua optimasi dengan dampak paling nyata pada aspek yang berbeda:
+- **Pada fase UI `Build`**: pemecahan widget menjadi class kecil ber-`const` constructor dan penggunaan `ref.watch(provider.select(...))` (di `NotesPage`, `NoteDetailPage`, dan `ChatScreen`) memangkas waktu `Build` pada sampel frame dari **`0.9 ms` menjadi `0.1 ms` (`-88,9%`)**. Hal ini terjadi karena perubahan state kecil (mengetik pencarian atau chunk streaming AI) tidak lagi memaksa seluruh `Scaffold` ikut rebuild.
+- **Pada fase `Raster` dan memori**: pembatasan ukuran decode gambar (`cacheWidth`/`cacheHeight` sesuai ukuran tampil × `devicePixelRatio`) di `AppCachedNetworkImage` serta penggantian `SingleChildScrollView` + `Column` menjadi `ListView.builder` dengan pagination menurunkan waktu `Raster` sampel frame dari **`23.9 ms` ke `19.7 ms` (`-17,6%`)**, mengurangi slow frame dari `354` ke `343`, dan menurunkan `Heap Alloc` idle sekitar **`6,3%`** (`46.923 KB` → `43.992 KB`). Ini berdampak besar karena sebelumnya gambar `1200x800` didekode penuh berulang kali dan seluruh item list langsung di-mount sekaligus.
 
 ### 2. Bagaimana memverifikasi optimasi benar-benar bekerja?
-[Tulis jawaban Anda di sini]
+Optimasi diverifikasi dengan membandingkan data **before vs after** pada skenario dan lingkungan yang sama, bukan hanya mengandalkan perasaan lancar:
+- **Profiling mode `--profile` di Flutter DevTools**: merekam skenario identik (buka daftar, scroll cepat, buka-tutup detail, pull-to-refresh) lalu membandingkan metrik `Build`, `Layout`, `Paint`, `Raster`, jumlah *jank/slow frames*, dan FPS.
+- **Memory profiling dan lifecycle test**: memantau `Heap Alloc` lewat `adb shell dumpsys meminfo` saat idle dan setelah 5× buka-tutup halaman detail (hasilnya stabil: `43.992 KB` → `44.049 KB`, selisih hanya `+57 KB`), serta memverifikasi disposal provider `.autoDispose` secara otomatis lewat `test/provider_disposal_test.dart` (`ProviderObserver.didDisposeProvider`).
+- **Pengujian fungsional & evaluasi jujur**: memastikan `flutter analyze` dan `flutter test` (22/22 test) tetap lulus tanpa mengubah perilaku fitur, serta berani mencatat jika ada metrik yang tidak membaik (misalnya `Paint` sempat naik `0.6 ms` → `1.4 ms` karena `RepaintBoundary` per baris, sehingga `RepaintBoundary` berlebih tersebut kemudian dilepas).
 
 ### 3. Trade-off apa yang dihadapi?
-[Tulis jawaban Anda di sini]
+Setiap optimasi membawa kompromi yang perlu diseimbangkan:
+- **Kompleksitas kode vs performa rebuild & arsitektur**: memecah widget kecil, menambah `.select(...)`, pagination bertahap (`_page`, `_limit`, `isLoadingMore`, `loadMoreError`, `hasMore`), serta cache *Stale-While-Revalidate* berbasis `Stream` + SQLite membuat kode lebih modular tetapi menambah jumlah file/class dan state yang harus dikelola serta diuji.
+- **Overhead layer `RepaintBoundary`**: memasang `RepaintBoundary` di setiap item daftar justru menaikkan biaya fase `Paint` (`0.6 ms` → `1.4 ms`) karena ekstra komposisi layer saat seluruh daftar bergerak bersamaan. Karena itu, penggunaannya dibatasi hanya pada elemen animasi independen atau hero image.
+- **Ruang penyimpanan & kesegaran data**: caching gambar (LRU + disk temp) dan data pengumuman (SQLite) menghemat request jaringan dan mendukung offline fallback, namun membutuhkan ruang penyimpanan tambahan serta strategi agar data stale segera diperbarui dari server.
+- **Keterbatasan lingkungan ukur**: pengujian pada emulator `x64 android` membuat angka GPU/`Raster` dipengaruhi emulasi grafis host sehingga tidak sepenuhnya mewakili perangkat fisik ARM64.
 
 ### 4. Kapan optimasi prematur sebaiknya dihindari?
-[Tulis jawaban Anda di sini]
+Optimasi prematur sebaiknya dihindari ketika:
+- **Belum ada bukti bottleneck dari pengukuran/profiling**: misalnya saat fitur masih dalam tahap prototipe atau jumlah data masih sangat kecil, waktu `Build` masih jauh di bawah budget `16.67 ms`, dan tidak ada keluhan jank atau kebocoran memori.
+- **Mengorbankan keterbacaan dan kecepatan iterasi tanpa dampak nyata**: menambah abstraksi rumit, layer caching kompleks, atau `RepaintBoundary` di semua tempat berdasarkan tebakan saja justru memperbanyak bug dan memperlambat pemeliharaan (seperti terbukti saat `RepaintBoundary` per baris malah menaikkan fase `Paint`).
+
+Prinsip yang tepat adalah: bangun fitur yang benar, bersih, dan mudah diuji terlebih dahulu (dengan praktik dasar yang memang wajar seperti `ListView.builder` dan `dispose()` controller), lalu **ukur dulu** dengan DevTools sebelum melakukan optimasi spesifik pada titik yang benar-benar terbukti menjadi bottleneck.
