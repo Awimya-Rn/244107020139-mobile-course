@@ -1,0 +1,71 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ / IDE related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+.widget_preview/
+
+# Android Gradle local & build caches (keep source/manifest/xml/proguard tracked)
+/android/.gradle/
+/android/.kotlin/
+/android/captures/
+/android/local.properties
+/android/GeneratedPluginRegistrant.java
+/android/app/debug/
+/android/app/profile/
+/android/app/release/
+
+# Unused desktop/web scaffold folders if not targeted
+/ios/Pods/
+/ios/.symlinks/
+/linux/flutter/ephemeral/
+/macos/Flutter/ephemeral/
+/windows/flutter/ephemeral/
+
+# Obfuscation & Debug Symbols (WAJIB disimpan di luar repository)
+app.*.symbols
+/symbols/
+*.symbols
+app.*.map.json
+
+# Secrets, Local Configs, Keystores, & Private Keys (NEVER COMMIT)
+.env
+.env.*
+*.env
+!*.env.example
+key.properties
+**/android/key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+**/google-services.json
+**/GoogleService-Info.plist
+/lib/firebase_options.dart
